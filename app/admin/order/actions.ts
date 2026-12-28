@@ -1,0 +1,52 @@
+'use server'
+
+import { isAdminAuthed } from '@/lib/adminAuth'
+import prisma from '@/prisma/client'
+import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
+
+const OrderSchema = z.object({
+  table: z.string().trim().max(20),
+  notes: z.string().trim().max(1000),
+  lines: z
+    .array(
+      z.object({
+        key: z.string().max(100),
+        item_id: z.number().int(),
+        name: z.string().max(200),
+        option: z.string().max(50),
+        price: z.number().min(0),
+        qty: z.number().int().min(1).max(999),
+      })
+    )
+    .min(1, 'The cart is empty')
+    .max(200),
+})
+
+export async function saveOrder(data: unknown) {
+  if (!(await isAdminAuthed())) return { error: 'Not authenticated' }
+
+  const result = OrderSchema.safeParse(data)
+  if (!result.success) {
+    return { error: result.error.issues[0]?.message ?? 'Invalid order' }
+  }
+
+  const { lines } = result.data
+  // Work the total out here rather than trusting the browser's figure.
+  const total = Math.round(lines.reduce((n, l) => n + l.qty * l.price, 0) * 100) / 100
+
+  const order = await prisma.order.create({ data: { ...result.data, total } })
+
+  revalidatePath('/admin/orders')
+  return { ok: true as const, id: order.id }
+}
+
+export async function deleteOrder(id: string) {
+  if (!(await isAdminAuthed())) return { error: 'Not authenticated' }
+  if (!/^[0-9a-f]{24}$/.test(id)) return { error: 'Invalid order id' }
+
+  await prisma.order.deleteMany({ where: { id } })
+
+  revalidatePath('/admin/orders')
+  return { ok: true as const }
+}

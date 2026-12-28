@@ -27,6 +27,9 @@ const AdminPage = async () => {
           <Link href="/admin/order" className="underline">
             Take an order
           </Link>
+          <Link href="/admin/orders" className="underline">
+            Saved orders
+          </Link>
           <LogoutButton />
         </div>
       </div>

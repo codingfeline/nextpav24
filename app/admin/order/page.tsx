@@ -74,6 +74,9 @@ const OrderPage = async () => {
       <div className="flex items-center justify-between mb-4 gap-2">
         <Heading>Take an Order</Heading>
         <div className="flex items-center gap-3">
+          <Link href="/admin/orders" className="underline">
+            Saved orders
+          </Link>
           <Link href="/admin" className="underline">
             Menu admin
           </Link>

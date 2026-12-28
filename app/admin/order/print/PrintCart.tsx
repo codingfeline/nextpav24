@@ -3,7 +3,17 @@
 import { Button } from '@radix-ui/themes'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { CART_STORAGE_KEY, CartLine, loadCart, money } from '../cart'
+import {
+  CART_STORAGE_KEY,
+  CartLine,
+  DETAILS_STORAGE_KEY,
+  EMPTY_DETAILS,
+  OrderDetails,
+  loadCart,
+  loadDetails,
+  money,
+  saveDetails,
+} from '../cart'
 
 // Hide the site chrome (from the root layout) and on-screen controls when printing.
 const PRINT_CSS = `
@@ -15,22 +25,56 @@ const PRINT_CSS = `
 }
 `
 
-const PrintCart = () => {
-  const [cart, setCart] = useState<CartLine[] | null>(null)
-  const [table, setTable] = useState('')
-  const [notes, setNotes] = useState('')
+// A saved order from the database, for reprinting. It's shown as saved and not editable.
+export type SavedPrintOrder = OrderDetails & { lines: CartLine[]; createdAt: string }
+
+const formatTime = (d: Date) => d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+
+const PrintCart = ({ saved }: { saved?: SavedPrintOrder }) => {
+  const [cart, setCart] = useState<CartLine[] | null>(saved?.lines ?? null)
+  const [details, setDetails] = useState<OrderDetails>(
+    saved ? { table: saved.table, notes: saved.notes } : EMPTY_DETAILS
+  )
   const [printedAt, setPrintedAt] = useState('')
 
   useEffect(() => {
+    if (saved) {
+      setPrintedAt(formatTime(new Date(saved.createdAt)))
+      return
+    }
     setCart(loadCart())
-    setPrintedAt(new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))
-    // Pick up changes made to the cart in another tab.
+    setDetails(loadDetails())
+    setPrintedAt(formatTime(new Date()))
+    // Pick up changes made to the order in another tab.
     const onStorage = (e: StorageEvent) => {
       if (e.key === CART_STORAGE_KEY) setCart(loadCart())
+      if (e.key === DETAILS_STORAGE_KEY) setDetails(loadDetails())
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
-  }, [])
+  }, [saved])
+
+  // Save edits made here, so they're still there back in the Cart.
+  const updateDetails = (patch: Partial<OrderDetails>) =>
+    setDetails(d => {
+      const next = { ...d, ...patch }
+      saveDetails(next)
+      return next
+    })
+
+  const { table, notes } = details
+
+  // Opened from the Cart's Print button: print once the cart has rendered.
+  useEffect(() => {
+    if (!cart || cart.length === 0) return
+    const url = new URL(window.location.href)
+    if (url.searchParams.get('autoprint') !== '1') return
+    // Drop the flag so a reload doesn't print again.
+    url.searchParams.delete('autoprint')
+    window.history.replaceState(null, '', url)
+    const t = setTimeout(() => window.print(), 0)
+    return () => clearTimeout(t)
+  }, [cart])
 
   if (cart === null) return null
 
@@ -42,31 +86,37 @@ const PrintCart = () => {
       <style dangerouslySetInnerHTML={{ __html: PRINT_CSS }} />
 
       <div className="no-print flex flex-wrap items-end justify-between gap-3 mb-4 max-w-xl mx-auto">
-        <Link href="/admin/order" className="underline">
-          ← Back to order
+        <Link href={saved ? '/admin/orders' : '/admin/order'} className="underline">
+          {saved ? '← Back to saved orders' : '← Back to order'}
         </Link>
         <div className="flex flex-wrap items-end gap-2">
-          <label className="text-sm flex flex-col">
-            Table
-            <input
-              value={table}
-              onChange={e => setTable(e.target.value)}
-              className="border border-cream-300 rounded px-2 py-1 w-20 bg-white"
-            />
-          </label>
+          {!saved && (
+            <label className="text-sm flex flex-col">
+              Table
+              <input
+                value={table}
+                onChange={e => updateDetails({ table: e.target.value })}
+                className="border border-cream-300 rounded px-2 py-1 w-20 bg-white"
+              />
+            </label>
+          )}
           <Button onClick={() => window.print()} disabled={cart.length === 0}>
             Print
           </Button>
         </div>
-        <label className="text-sm flex flex-col w-full">
-          Notes
-          <textarea
-            value={notes}
-            onChange={e => setNotes(e.target.value)}
-            rows={2}
-            className="border border-cream-300 rounded px-2 py-1 bg-white"
-          />
-        </label>
+        {saved ? (
+          <p className="text-sm opacity-70 w-full">Saved order. Use Load on the Saved Orders page to change it.</p>
+        ) : (
+          <label className="text-sm flex flex-col w-full">
+            Notes
+            <textarea
+              value={notes}
+              onChange={e => updateDetails({ notes: e.target.value })}
+              rows={2}
+              className="border border-cream-300 rounded px-2 py-1 bg-white"
+            />
+          </label>
+        )}
       </div>
 
       <div className="print-sheet max-w-xl mx-auto bg-white text-black border border-cream-300 rounded-lg shadow-sm p-6">
@@ -97,7 +147,7 @@ const PrintCart = () => {
                 <tr key={line.key} className="border-b border-gray-300 align-top">
                   <td className="py-1 pr-2 font-semibold">{line.qty}</td>
                   <td className="py-1 pr-2">
-                    {line.item_id}. {line.name}
+                    #{line.item_id} {line.name}
                     {line.option && <span className="text-gray-600"> ({line.option})</span>}
                   </td>
                   <td className="py-1 pr-2 text-right font-mono whitespace-nowrap">{money(line.price)}</td>

@@ -3,7 +3,18 @@
 import { Button } from '@radix-ui/themes'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { CartLine, loadCart, money, saveCart } from './cart'
+import toast, { Toaster } from 'react-hot-toast'
+import { saveOrder } from './actions'
+import {
+  CartLine,
+  EMPTY_DETAILS,
+  OrderDetails,
+  loadCart,
+  loadDetails,
+  money,
+  saveCart,
+  saveDetails,
+} from './cart'
 
 export type OrderOption = { key: string; label: string; price: number }
 export type OrderItem = {
@@ -20,17 +31,47 @@ const cleanDesc = (d: string) => d.replace(/\*/g, '🌶').replace(/<[^>]+>/g, ''
 
 const OrderMenu = ({ categories }: { categories: OrderCategory[] }) => {
   const [cart, setCart] = useState<CartLine[]>([])
+  const [details, setDetails] = useState<OrderDetails>(EMPTY_DETAILS)
   const [loaded, setLoaded] = useState(false)
 
-  // Keep the cart across reloads on this device.
+  // Keep the cart, table number and notes across reloads on this device.
   useEffect(() => {
     setCart(loadCart())
+    setDetails(loadDetails())
     setLoaded(true)
   }, [])
 
   useEffect(() => {
     if (loaded) saveCart(cart)
   }, [cart, loaded])
+
+  useEffect(() => {
+    if (loaded) saveDetails(details)
+  }, [details, loaded])
+
+  const clearOrder = () => {
+    setCart([])
+    setDetails(EMPTY_DETAILS)
+  }
+
+  // Store the order in the database, then start a fresh one.
+  const [saving, setSaving] = useState(false)
+  const save = async () => {
+    setSaving(true)
+    try {
+      const result = await saveOrder({ ...details, lines: cart })
+      if ('error' in result) {
+        toast.error(result.error ?? 'Could not save the order')
+        return
+      }
+      clearOrder()
+      toast.success('Order saved')
+    } catch {
+      toast.error('Could not save the order. Check the connection and try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const add = (item: OrderItem, option: OrderOption) => {
     const key = `${item.id}:${option.key}`
@@ -119,8 +160,8 @@ const OrderMenu = ({ categories }: { categories: OrderCategory[] }) => {
       <aside className="w-full lg:w-80 lg:sticky lg:top-4 rounded-lg bg-cream-50 border border-cream-300 p-4 shadow-sm">
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-lg font-semibold">Cart ({count})</h3>
-          {cart.length > 0 && (
-            <Button size="1" variant="soft" color="gray" onClick={() => setCart([])}>
+          {(cart.length > 0 || details.table || details.notes) && (
+            <Button size="1" variant="soft" color="gray" onClick={clearOrder}>
               Clear
             </Button>
           )}
@@ -134,7 +175,7 @@ const OrderMenu = ({ categories }: { categories: OrderCategory[] }) => {
               <li key={line.key} className="flex items-start justify-between gap-2 text-sm">
                 <div className="min-w-0">
                   <div className="font-medium">
-                    {line.item_id}. {line.name}
+                    #{line.item_id} {line.name}
                   </div>
                   {line.option && <div className="opacity-70">{line.option}</div>}
                   <div className="font-mono opacity-80">
@@ -155,19 +196,62 @@ const OrderMenu = ({ categories }: { categories: OrderCategory[] }) => {
           </ul>
         )}
 
+        <div className="flex flex-col gap-2 border-t border-cream-300 mt-3 pt-3 text-sm">
+          <label className="flex items-center gap-2">
+            Table
+            <input
+              value={details.table}
+              onChange={e => setDetails(d => ({ ...d, table: e.target.value }))}
+              className="border border-cream-300 rounded px-2 py-1 w-20 bg-white"
+            />
+          </label>
+          <label className="flex flex-col">
+            Notes
+            <textarea
+              value={details.notes}
+              onChange={e => setDetails(d => ({ ...d, notes: e.target.value }))}
+              rows={2}
+              className="border border-cream-300 rounded px-2 py-1 bg-white"
+            />
+          </label>
+        </div>
+
         <div className="flex justify-between items-center border-t border-cream-300 mt-3 pt-3 font-semibold">
           <span>Total</span>
           <span className="font-mono">{money(total)}</span>
         </div>
 
         {cart.length > 0 && (
-          <Link
-            href="/admin/order/print"
-            className="block text-center mt-3 rounded-md bg-gold text-white py-2 hover:bg-gold-light"
-          >
-            Print view
-          </Link>
+          <div className="flex gap-2 mt-3">
+            <Link
+              href="/admin/order/print?autoprint=1"
+              className="flex-1 text-center rounded-md bg-gold text-white py-2 hover:bg-gold-light"
+            >
+              Print
+            </Link>
+            <Link
+              href="/admin/order/print"
+              className="flex-1 text-center rounded-md border border-gold text-gold py-2 hover:bg-cream-100"
+            >
+              Print view
+            </Link>
+          </div>
         )}
+
+        {cart.length > 0 && (
+          <button
+            onClick={save}
+            disabled={saving}
+            className="w-full mt-2 rounded-md bg-brown text-white py-2 hover:opacity-90 disabled:opacity-60"
+          >
+            {saving ? 'Saving…' : 'Save order'}
+          </button>
+        )}
+
+        <Link href="/admin/orders" className="block text-center text-sm underline mt-3">
+          Saved orders
+        </Link>
+        <Toaster />
       </aside>
     </div>
   )

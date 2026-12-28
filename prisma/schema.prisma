@@ -33,6 +33,28 @@ model AllMenus {
   category    String
 }
 
+// One line of a saved order. Name, option and price are copied at save time,
+// so later menu edits don't change past orders.
+type OrderLine {
+  key     String
+  item_id Int
+  name    String
+  option  String
+  price   Float
+  qty     Int
+}
+
+model Order {
+  id        String      @id @default(auto()) @map("_id") @db.ObjectId
+  table     String
+  notes     String
+  lines     OrderLine[]
+  total     Float
+  createdAt DateTime    @default(now())
+
+  @@map("orders")
+}
+
 model Contact {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   name      String
