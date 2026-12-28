@@ -1,6 +1,7 @@
 import prisma from '@/prisma/client'
 import { AllMenus } from '@prisma/client'
 import { Heading } from '@radix-ui/themes'
+import Link from 'next/link'
 import AdminMenuEditor from './AdminMenuEditor'
 import LogoutButton from './LogoutButton'
 
@@ -22,7 +23,12 @@ const AdminPage = async () => {
     <div className="w-full mt-8">
       <div className="flex items-center justify-between mb-4">
         <Heading>Menu Admin</Heading>
-        <LogoutButton />
+        <div className="flex items-center gap-3">
+          <Link href="/admin/order" className="underline">
+            Take an order
+          </Link>
+          <LogoutButton />
+        </div>
       </div>
       <AdminMenuEditor grouped={grouped} />
     </div>
