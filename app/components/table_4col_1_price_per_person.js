@@ -1,6 +1,8 @@
 import parse from 'html-react-parser'
+import _ from 'lodash'
 
 const Table4col_1_price_per_person = ({ menus, title }) => {
+  const sortedMenus = _.orderBy(menus, ['item_id'])
   return (
     <>
       <h3>{title}</h3>
@@ -14,7 +16,7 @@ const Table4col_1_price_per_person = ({ menus, title }) => {
           </tr>
         </thead>
         <tbody>
-          {menus.map((menu, index) => {
+          {sortedMenus.map((menu, index) => {
             index++
             return (
               <tr key={index}>

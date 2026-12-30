@@ -2,34 +2,34 @@ import prisma from '@/prisma/client'
 import { Heading } from '@radix-ui/themes'
 import Link from 'next/link'
 import LogoutButton from '../LogoutButton'
-import OrderMenu, { OrderCategory } from './OrderMenu'
+import OrderMenu, { OrderCategory, OrderGroup } from './OrderMenu'
 
-// Display order and names, matching the public menu pages.
-const CATEGORIES: { name: string; display: string }[] = [
-  { name: 'starters', display: 'Starters' },
-  { name: 'soups', display: 'Soups' },
-  { name: 'chicken_duck', display: 'Chicken and Duck' },
-  { name: 'pork', display: 'Pork' },
-  { name: 'pork_ribs', display: 'Pork Ribs' },
-  { name: 'beef', display: 'Beef' },
-  { name: 'seafood', display: 'Seafood' },
-  { name: 'curry', display: 'Curry' },
-  { name: 'salad', display: 'Salad' },
-  { name: 'vegetables', display: 'Vegetables' },
-  { name: 'rice', display: 'Rice' },
-  { name: 'noodles', display: 'Noodles' },
-  { name: 'lunch_menus', display: 'Lunch Menus' },
-  { name: 'choices', display: 'Lunch Starter Choices' },
-  { name: 'set_menu', display: 'Set Menus' },
-  { name: 'wine', display: 'Wines' },
-  { name: 'aperitifs', display: 'Aperitifs' },
-  { name: 'brandy', display: 'Brandy' },
-  { name: 'ports', display: 'Ports' },
-  { name: 'liqueurs', display: 'Liqueurs' },
-  { name: 'spirits', display: 'Spirits' },
-  { name: 'lager', display: 'Lager' },
-  { name: 'soft-drinks', display: 'Soft Drinks' },
-  { name: 'water', display: 'Mineral Water' },
+// Display order and the top-level menu (group) each section belongs to.
+const CATEGORIES: { name: string; display: string; group: OrderGroup }[] = [
+  { name: 'starters', display: 'Starters', group: 'main' },
+  { name: 'soups', display: 'Soups', group: 'main' },
+  { name: 'chicken_duck', display: 'Chicken and Duck', group: 'main' },
+  { name: 'pork', display: 'Pork', group: 'main' },
+  { name: 'pork_ribs', display: 'Pork Ribs', group: 'main' },
+  { name: 'beef', display: 'Beef', group: 'main' },
+  { name: 'seafood', display: 'Seafood', group: 'main' },
+  { name: 'curry', display: 'Curry', group: 'main' },
+  { name: 'salad', display: 'Salad', group: 'main' },
+  { name: 'vegetables', display: 'Vegetables', group: 'main' },
+  { name: 'rice', display: 'Rice', group: 'main' },
+  { name: 'noodles', display: 'Noodles', group: 'main' },
+  { name: 'lunch_menus', display: 'Lunch Menus', group: 'set' },
+  { name: 'choices', display: 'Lunch Starter Choices', group: 'set' },
+  { name: 'set_menu', display: 'Set Menus', group: 'set' },
+  { name: 'wine', display: 'Wines', group: 'drinks' },
+  { name: 'aperitifs', display: 'Aperitifs', group: 'drinks' },
+  { name: 'brandy', display: 'Brandy', group: 'drinks' },
+  { name: 'ports', display: 'Ports', group: 'drinks' },
+  { name: 'liqueurs', display: 'Liqueurs', group: 'drinks' },
+  { name: 'spirits', display: 'Spirits', group: 'drinks' },
+  { name: 'lager', display: 'Lager', group: 'drinks' },
+  { name: 'soft-drinks', display: 'Soft Drinks', group: 'drinks' },
+  { name: 'water', display: 'Mineral Water', group: 'drinks' },
 ]
 
 // What price1/price2/price3 mean for a category.
@@ -39,6 +39,9 @@ const priceLabels = (category: string): [string, string, string] => {
   return ['', '', '']
 }
 
+// Shown after the price, as on the public Set Menus page.
+const priceUnit = (category: string) => (category === 'set_menu' ? 'per person' : undefined)
+
 const OrderPage = async () => {
   const menus = await prisma.allMenus.findMany({ orderBy: { item_id: 'asc' } })
 
@@ -46,14 +49,15 @@ const OrderPage = async () => {
   const extra = Array.from(new Set(menus.map(m => m.category)))
     .filter(c => !known.has(c))
     .sort()
-    .map(name => ({ name, display: name }))
+    .map(name => ({ name, display: name, group: 'main' as OrderGroup }))
 
   const categories: OrderCategory[] = [...CATEGORIES, ...extra]
-    .map(({ name, display }) => {
+    .map(({ name, display, group }) => {
       const labels = priceLabels(name)
       return {
         name,
         display,
+        group,
         items: menus
           .filter(m => m.category === name)
           .map(m => ({
@@ -62,7 +66,7 @@ const OrderPage = async () => {
             item: m.item,
             description: m.description,
             options: [m.price1, m.price2, m.price3]
-              .map((price, i) => ({ key: `p${i + 1}`, label: labels[i], price }))
+              .map((price, i) => ({ key: `p${i + 1}`, label: labels[i], price, unit: priceUnit(name) }))
               .filter(o => o.price > 0),
           })),
       }

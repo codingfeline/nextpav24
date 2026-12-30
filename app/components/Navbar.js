@@ -20,6 +20,8 @@ const Navbar = () => {
 
   // The new home design has its own circle navigation, so no header there
   if (pathname === '/new-home') return null
+  // The order screen has its own sticky bar of menu sections instead
+  if (pathname.startsWith('/admin/order')) return null
 
   const links = [
     { to: '/', page: 'Home' },

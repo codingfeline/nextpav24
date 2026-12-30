@@ -1,4 +1,7 @@
+import _ from 'lodash'
+
 const Table3col_1_price = ({ menus, title }) => {
+  const sortedMenus = _.orderBy(menus, ['item_id'])
   return (
     <>
       <h3>{title}</h3>
@@ -11,7 +14,7 @@ const Table3col_1_price = ({ menus, title }) => {
           </tr>
         </thead>
         <tbody>
-          {menus.map((menu, index) => {
+          {sortedMenus.map((menu, index) => {
             index++
             return (
               <tr key={index}>
