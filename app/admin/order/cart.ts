@@ -47,3 +47,29 @@ export const saveDetails = (details: OrderDetails) => {
     localStorage.setItem(DETAILS_STORAGE_KEY, JSON.stringify(details))
   } catch {}
 }
+
+// Orders saved while offline, waiting to be sent to the database.
+// clientId lets the server ignore a resend of an order it already has.
+export type PendingOrder = OrderDetails & { clientId: string; lines: CartLine[]; createdAt: string }
+
+export const OUTBOX_STORAGE_KEY = 'admin_order_outbox'
+
+export const loadOutbox = (): PendingOrder[] => {
+  try {
+    const stored = localStorage.getItem(OUTBOX_STORAGE_KEY)
+    return stored ? JSON.parse(stored) : []
+  } catch {
+    return []
+  }
+}
+
+export const saveOutbox = (outbox: PendingOrder[]) => {
+  try {
+    localStorage.setItem(OUTBOX_STORAGE_KEY, JSON.stringify(outbox))
+  } catch {}
+}
+
+export const newClientId = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`

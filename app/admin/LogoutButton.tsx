@@ -9,6 +9,16 @@ const LogoutButton = () => {
 
   const onLogout = async () => {
     await axios.post('/api/admin/logout')
+    // Forget the admin pages the service worker saved for offline use.
+    try {
+      for (const name of await caches.keys()) {
+        if (!name.startsWith('pages-')) continue
+        const cache = await caches.open(name)
+        for (const req of await cache.keys()) {
+          if (new URL(req.url).pathname.startsWith('/admin')) await cache.delete(req)
+        }
+      }
+    } catch {}
     router.push('/admin/login')
     router.refresh()
   }

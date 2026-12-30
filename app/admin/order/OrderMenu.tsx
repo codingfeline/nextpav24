@@ -2,19 +2,33 @@
 
 import { Button } from '@radix-ui/themes'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import toast, { Toaster } from 'react-hot-toast'
 import { saveOrder } from './actions'
 import {
   CartLine,
   EMPTY_DETAILS,
+  OUTBOX_STORAGE_KEY,
   OrderDetails,
+  PendingOrder,
   loadCart,
   loadDetails,
+  loadOutbox,
   money,
+  newClientId,
   saveCart,
   saveDetails,
+  saveOutbox,
 } from './cart'
+
+const withTimeout = <T,>(promise: Promise<T>, ms: number) =>
+  new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), ms)
+    promise.then(
+      v => (clearTimeout(t), resolve(v)),
+      e => (clearTimeout(t), reject(e))
+    )
+  })
 
 export type OrderOption = { key: string; label: string; price: number }
 export type OrderItem = {
@@ -54,23 +68,88 @@ const OrderMenu = ({ categories }: { categories: OrderCategory[] }) => {
     setDetails(EMPTY_DETAILS)
   }
 
-  // Store the order in the database, then start a fresh one.
+  // Orders are first queued on this device, then sent to the database. Offline
+  // they wait in the queue and go up when the connection comes back.
+  const [pending, setPending] = useState(0)
+  const [syncing, setSyncing] = useState(false)
+  const [online, setOnline] = useState(true)
+  const syncingRef = useRef(false)
+
+  const syncOutbox = useCallback(async (): Promise<'done' | 'offline' | string> => {
+    if (syncingRef.current) return 'done'
+    syncingRef.current = true
+    setSyncing(true)
+    try {
+      for (const order of loadOutbox()) {
+        let result: Awaited<ReturnType<typeof saveOrder>>
+        try {
+          result = await withTimeout(saveOrder(order), 10000)
+        } catch {
+          return 'offline'
+        }
+        if ('error' in result) return result.error ?? 'Could not save the order'
+        saveOutbox(loadOutbox().filter(o => o.clientId !== order.clientId))
+        setPending(loadOutbox().length)
+      }
+      return 'done'
+    } finally {
+      syncingRef.current = false
+      setSyncing(false)
+      setPending(loadOutbox().length)
+    }
+  }, [])
+
+  useEffect(() => {
+    setOnline(navigator.onLine)
+    setPending(loadOutbox().length)
+    const onOnline = async () => {
+      setOnline(true)
+      if (loadOutbox().length === 0) return
+      const n = loadOutbox().length
+      const result = await syncOutbox()
+      if (result === 'done') toast.success(`Back online: ${n} queued order${n === 1 ? '' : 's'} saved`)
+      else if (result !== 'offline') toast.error(result)
+    }
+    const onOffline = () => setOnline(false)
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === OUTBOX_STORAGE_KEY) setPending(loadOutbox().length)
+    }
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    window.addEventListener('storage', onStorage)
+    if (navigator.onLine && loadOutbox().length > 0) onOnline()
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+      window.removeEventListener('storage', onStorage)
+    }
+  }, [syncOutbox])
+
   const [saving, setSaving] = useState(false)
   const save = async () => {
     setSaving(true)
-    try {
-      const result = await saveOrder({ ...details, lines: cart })
-      if ('error' in result) {
-        toast.error(result.error ?? 'Could not save the order')
-        return
-      }
-      clearOrder()
-      toast.success('Order saved')
-    } catch {
-      toast.error('Could not save the order. Check the connection and try again.')
-    } finally {
-      setSaving(false)
+    const order: PendingOrder = {
+      clientId: newClientId(),
+      ...details,
+      lines: cart,
+      createdAt: new Date().toISOString(),
     }
+    saveOutbox([...loadOutbox(), order])
+    setPending(loadOutbox().length)
+    clearOrder()
+    const result = await syncOutbox()
+    setSaving(false)
+    if (result === 'done') toast.success('Order saved')
+    else if (result === 'offline')
+      toast('Saved on this device. It will upload when the connection is back.', { icon: '📶' })
+    else toast.error(`${result}. The order is kept on this device.`)
+  }
+
+  const retrySync = async () => {
+    const result = await syncOutbox()
+    if (result === 'done') toast.success('Queued orders saved')
+    else if (result === 'offline') toast.error('Still offline')
+    else toast.error(result)
   }
 
   const add = (item: OrderItem, option: OrderOption) => {
@@ -158,6 +237,23 @@ const OrderMenu = ({ categories }: { categories: OrderCategory[] }) => {
       </div>
 
       <aside className="w-full lg:w-80 lg:sticky lg:top-4 rounded-lg bg-cream-50 border border-cream-300 p-4 shadow-sm">
+        {(!online || pending > 0) && (
+          <div className="mb-3 rounded-md bg-amber-100 border border-amber-300 p-2 text-sm">
+            {!online && <div className="font-semibold">Offline: orders are kept on this device.</div>}
+            {pending > 0 && (
+              <div className="flex items-center justify-between gap-2">
+                <span>
+                  {pending} order{pending === 1 ? '' : 's'} waiting to upload
+                </span>
+                {online && (
+                  <Button size="1" variant="soft" onClick={retrySync} disabled={syncing}>
+                    {syncing ? 'Uploading…' : 'Upload now'}
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-lg font-semibold">Cart ({count})</h3>
           {(cart.length > 0 || details.table || details.notes) && (

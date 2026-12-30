@@ -50,6 +50,8 @@ model Order {
   notes     String
   lines     OrderLine[]
   total     Float
+  // Set by the browser so an order queued offline isn't stored twice when resent.
+  clientId  String?
   createdAt DateTime    @default(now())
 
   @@map("orders")

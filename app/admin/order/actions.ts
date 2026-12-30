@@ -21,6 +21,9 @@ const OrderSchema = z.object({
     )
     .min(1, 'The cart is empty')
     .max(200),
+  // Sent with orders queued offline (see PendingOrder in cart.ts).
+  clientId: z.string().max(64).optional(),
+  createdAt: z.string().datetime().optional(),
 })
 
 export async function saveOrder(data: unknown) {
@@ -31,11 +34,24 @@ export async function saveOrder(data: unknown) {
     return { error: result.error.issues[0]?.message ?? 'Invalid order' }
   }
 
-  const { lines } = result.data
+  const { lines, clientId, createdAt, ...details } = result.data
+
+  // A resend of an order we already stored (e.g. the first attempt got through
+  // but the reply was lost): don't store it twice.
+  if (clientId) {
+    const existing = await prisma.order.findFirst({ where: { clientId }, select: { id: true } })
+    if (existing) return { ok: true as const, id: existing.id }
+  }
+
   // Work the total out here rather than trusting the browser's figure.
   const total = Math.round(lines.reduce((n, l) => n + l.qty * l.price, 0) * 100) / 100
 
-  const order = await prisma.order.create({ data: { ...result.data, total } })
+  // Keep the time the order was taken, for orders queued offline; never in the future.
+  const takenAt = createdAt ? new Date(Math.min(Date.parse(createdAt), Date.now())) : undefined
+
+  const order = await prisma.order.create({
+    data: { ...details, lines, total, clientId, ...(takenAt && { createdAt: takenAt }) },
+  })
 
   revalidatePath('/admin/orders')
   return { ok: true as const, id: order.id }
