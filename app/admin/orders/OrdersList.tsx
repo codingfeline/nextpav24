@@ -10,6 +10,7 @@ import { CartLine, loadCart, money, saveCart, saveDetails } from '../order/cart'
 
 export type SavedOrder = {
   id: string
+  number: number | null
   table: string
   notes: string
   lines: CartLine[]
@@ -34,7 +35,7 @@ const OrdersList = ({ orders }: { orders: SavedOrder[] }) => {
   }
 
   const remove = async (order: SavedOrder) => {
-    if (!confirm(`Delete the order${order.table ? ` for table ${order.table}` : ''} from ${formatTime(order.createdAt)}?`))
+    if (!confirm(`Delete order${order.number ? ` #${order.number}` : ''}${order.table ? ` for table ${order.table}` : ''} from ${formatTime(order.createdAt)}?`))
       return
     setBusy(order.id)
     const result = await deleteOrder(order.id)
@@ -72,6 +73,7 @@ const OrdersList = ({ orders }: { orders: SavedOrder[] }) => {
                 className="flex flex-wrap items-center gap-x-4 gap-y-1 text-left flex-1 min-w-0"
                 aria-expanded={isOpen}
               >
+                {order.number && <span className="font-mono font-bold whitespace-nowrap">#{order.number}</span>}
                 <span className="text-sm opacity-80 whitespace-nowrap">{formatTime(order.createdAt)}</span>
                 <span className="font-semibold whitespace-nowrap">
                   {order.table ? `Table ${order.table}` : 'No table'}

@@ -17,6 +17,7 @@ const PrintPage = async ({ searchParams }: { searchParams: Promise<{ order?: str
   return (
     <PrintCart
       saved={{
+        number: order.number,
         table: order.table,
         notes: order.notes,
         lines: order.lines,

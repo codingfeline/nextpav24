@@ -26,7 +26,7 @@ const PRINT_CSS = `
 `
 
 // A saved order from the database, for reprinting. It's shown as saved and not editable.
-export type SavedPrintOrder = OrderDetails & { lines: CartLine[]; createdAt: string }
+export type SavedPrintOrder = OrderDetails & { number: number | null; lines: CartLine[]; createdAt: string }
 
 const formatTime = (d: Date) => d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -122,7 +122,7 @@ const PrintCart = ({ saved }: { saved?: SavedPrintOrder }) => {
       <div className="print-sheet max-w-xl mx-auto bg-white text-black border border-cream-300 rounded-lg shadow-sm p-6">
         <div className="text-center mb-4">
           <h1 className="text-2xl font-bold">Bangkok Pavilion</h1>
-          <div className="text-sm">Order</div>
+          <div className="text-sm">{saved?.number ? `Order #${saved.number}` : 'Order'}</div>
         </div>
 
         <div className="flex justify-between text-sm border-b border-black pb-2 mb-3">

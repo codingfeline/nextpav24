@@ -83,6 +83,8 @@ const OrderMenu = ({ categories }: { categories: OrderCategory[] }) => {
   const [syncing, setSyncing] = useState(false)
   const [online, setOnline] = useState(true)
   const syncingRef = useRef(false)
+  // Number given to the most recently uploaded order, for the "saved" message.
+  const lastNumberRef = useRef<number | null>(null)
 
   const syncOutbox = useCallback(async (): Promise<'done' | 'offline' | string> => {
     if (syncingRef.current) return 'done'
@@ -97,6 +99,7 @@ const OrderMenu = ({ categories }: { categories: OrderCategory[] }) => {
           return 'offline'
         }
         if ('error' in result) return result.error ?? 'Could not save the order'
+        if (result.number) lastNumberRef.current = result.number
         saveOutbox(loadOutbox().filter(o => o.clientId !== order.clientId))
         setPending(loadOutbox().length)
       }
@@ -148,7 +151,8 @@ const OrderMenu = ({ categories }: { categories: OrderCategory[] }) => {
     clearOrder()
     const result = await syncOutbox()
     setSaving(false)
-    if (result === 'done') toast.success('Order saved')
+    if (result === 'done')
+      toast.success(lastNumberRef.current ? `Order #${lastNumberRef.current} saved` : 'Order saved')
     else if (result === 'offline')
       toast('Saved on this device. It will upload when the connection is back.', { icon: '📶' })
     else toast.error(`${result}. The order is kept on this device.`)

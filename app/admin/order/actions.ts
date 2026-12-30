@@ -26,6 +26,25 @@ const OrderSchema = z.object({
   createdAt: z.string().datetime().optional(),
 })
 
+const FIRST_ORDER_NUMBER = 1001
+
+// Next order number, from an atomic counter so two tills never get the same one.
+async function nextOrderNumber(): Promise<number> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const counter = await prisma.counter.upsert({
+        where: { id: 'order' },
+        create: { id: 'order', seq: FIRST_ORDER_NUMBER },
+        update: { seq: { increment: 1 } },
+      })
+      return counter.seq
+    } catch (e) {
+      // Two first-ever orders racing to create the counter: retry once it exists.
+      if (attempt >= 2) throw e
+    }
+  }
+}
+
 export async function saveOrder(data: unknown) {
   if (!(await isAdminAuthed())) return { error: 'Not authenticated' }
 
@@ -39,8 +58,8 @@ export async function saveOrder(data: unknown) {
   // A resend of an order we already stored (e.g. the first attempt got through
   // but the reply was lost): don't store it twice.
   if (clientId) {
-    const existing = await prisma.order.findFirst({ where: { clientId }, select: { id: true } })
-    if (existing) return { ok: true as const, id: existing.id }
+    const existing = await prisma.order.findFirst({ where: { clientId }, select: { id: true, number: true } })
+    if (existing) return { ok: true as const, id: existing.id, number: existing.number }
   }
 
   // Work the total out here rather than trusting the browser's figure.
@@ -50,11 +69,11 @@ export async function saveOrder(data: unknown) {
   const takenAt = createdAt ? new Date(Math.min(Date.parse(createdAt), Date.now())) : undefined
 
   const order = await prisma.order.create({
-    data: { ...details, lines, total, clientId, ...(takenAt && { createdAt: takenAt }) },
+    data: { ...details, lines, total, clientId, number: await nextOrderNumber(), ...(takenAt && { createdAt: takenAt }) },
   })
 
   revalidatePath('/admin/orders')
-  return { ok: true as const, id: order.id }
+  return { ok: true as const, id: order.id, number: order.number }
 }
 
 export async function deleteOrder(id: string) {

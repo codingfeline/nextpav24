@@ -46,6 +46,8 @@ type OrderLine {
 
 model Order {
   id        String      @id @default(auto()) @map("_id") @db.ObjectId
+  // Order number shown to staff, from 1001 up (see nextOrderNumber in app/admin/order/actions.ts).
+  number    Int?
   table     String
   notes     String
   lines     OrderLine[]
@@ -55,6 +57,14 @@ model Order {
   createdAt DateTime    @default(now())
 
   @@map("orders")
+}
+
+// Named sequences, e.g. { id: "order", seq: 1005 } holds the last order number used.
+model Counter {
+  id  String @id @map("_id")
+  seq Int
+
+  @@map("counters")
 }
 
 model Contact {

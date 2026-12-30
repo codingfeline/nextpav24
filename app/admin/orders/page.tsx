@@ -26,6 +26,7 @@ const OrdersPage = async () => {
       <OrdersList
         orders={orders.map(o => ({
           id: o.id,
+          number: o.number,
           table: o.table,
           notes: o.notes,
           lines: o.lines,
